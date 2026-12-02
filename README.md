@@ -2,6 +2,8 @@
 
 NetPulse is a small modular-monolith FastAPI API for registering network devices and recording an alert when a device first transitions from online to offline. It uses in-memory storage only; all data is cleared when the application restarts.
 
+Hands-on 2 adds a collection-based device summary and a deterministic asynchronous simulated probe. The probe does not contact a real device or change saved status or alerts. Restarting the application resets all in-memory devices and alerts.
+
 ## Setup and run
 
 ```bash
