@@ -1,8 +1,8 @@
 # NetPulse
 
-NetPulse is a small modular-monolith FastAPI API for registering network devices and recording an alert when a device first transitions from online to offline. It uses in-memory storage only; all data is cleared when the application restarts.
+NetPulse is a small modular-monolith FastAPI API for registering network devices and recording an alert when a device first transitions from online to offline. Devices and alerts are stored in the local SQLite database `netpulse.db` and persist across application restarts.
 
-Hands-on 2 adds a collection-based device summary and a deterministic asynchronous simulated probe. The probe does not contact a real device or change saved status or alerts. Restarting the application resets all in-memory devices and alerts.
+Hands-on 2 adds a collection-based device summary and a deterministic asynchronous simulated probe. The probe does not contact a real device or change saved status or alerts.
 
 ## Setup and run
 
@@ -10,7 +10,7 @@ Hands-on 2 adds a collection-based device summary and a deterministic asynchrono
 python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 python -m pip install -r requirements.txt
-uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload
 ```
 
 Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for Swagger UI.
@@ -27,10 +27,18 @@ The API exposes six operations: create/list devices, get a device, update status
 
 - **Routes** validate HTTP requests and translate service errors into HTTP 404/409 responses.
 - **Service** enforces unique IDs, missing-device behavior, and offline-transition rules.
-- **Repository** owns the in-memory device dictionary and alert list, returning copies to callers.
+- **Repository** implements the shared device contract using SQLAlchemy and a request-scoped SQLite session.
 - **Events** creates a timestamped offline alert and records it through the repository.
 
-These modules are one deployable application, so NetPulse is a modular monolith rather than a collection of independently deployed services. A future database-backed repository can implement the same repository operations; the service's business rules and routes need not access storage directly.
+These modules are one deployable application, so NetPulse is a modular monolith rather than a collection of independently deployed services. Device status changes and their resulting alerts are committed in the same transaction.
+
+## Python runtime
+
+Uvicorn is the ASGI server that runs the FastAPI ASGI application. ASGI supports asynchronous endpoints such as the simulated probe. The probe's synchronous SQLAlchemy lookup is run in a worker thread so it does not block the async event loop. This differs from the older WSGI interface, which is synchronous and does not natively support async request handling.
+
+## CRUD demonstration
+
+The API demonstrates Create, Read, and Update without exposing a production delete operation. Run `python -m examples.sqlite_crud_demo` to demonstrate Delete against an isolated temporary SQLite database.
 
 ## Tests
 

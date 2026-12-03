@@ -1,5 +1,8 @@
 from fastapi import APIRouter, Depends, Request, status
+from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
+from app.db.database import get_session
 from app.models import (
     AlertResponse,
     DeviceCreate,
@@ -8,14 +11,17 @@ from app.models import (
     ProbeResponse,
     StatusUpdate,
 )
+from app.repositories.sqlalchemy_device_repository import SQLAlchemyDeviceRepository
 from app.services.device_service import DeviceService
 from app.services.probe import simulate_device_probe
 
 router = APIRouter()
 
 
-def get_device_service(request: Request) -> DeviceService:
-    return request.app.state.device_service
+def get_device_service(
+    session: Session = Depends(get_session, scope="function"),
+) -> DeviceService:
+    return DeviceService(SQLAlchemyDeviceRepository(session))
 
 
 @router.post(
@@ -79,7 +85,7 @@ async def probe_device(
     device_id: str,
     service: DeviceService = Depends(get_device_service),
 ) -> ProbeResponse:
-    service.get_device(device_id)
+    await run_in_threadpool(service.get_device, device_id)
     result = await simulate_device_probe(device_id)
     return ProbeResponse(**result)
 

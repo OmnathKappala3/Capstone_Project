@@ -1,17 +1,29 @@
+from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
+
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from app.repositories.device_repository import InMemoryDeviceRepository
+from app.db.database import Base, engine
+from app.db import models as db_models
 from app.routes.devices import router
 from app.services.device_service import (
     DeviceAlreadyExistsError,
     DeviceNotFoundError,
-    DeviceService,
 )
 
-app = FastAPI(title="NetPulse API", description="In-memory network device monitoring API")
-repository = InMemoryDeviceRepository()
-app.state.device_service = DeviceService(repository)
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(
+    title="NetPulse API",
+    description="Persistent network device monitoring API",
+    lifespan=lifespan,
+)
 app.include_router(router)
 
 
