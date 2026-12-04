@@ -36,6 +36,20 @@ These modules are one deployable application, so NetPulse is a modular monolith 
 
 Uvicorn is the ASGI server that runs the FastAPI ASGI application. ASGI supports asynchronous endpoints such as the simulated probe. The probe's synchronous SQLAlchemy lookup is run in a worker thread so it does not block the async event loop. This differs from the older WSGI interface, which is synchronous and does not natively support async request handling.
 
+## Structured logs and request tracing
+
+NetPulse writes application events as one JSON object per line to standard error. Each event includes an `event`, `level`, and ISO-8601 `timestamp`; HTTP events also include a `request_id`. For example:
+
+```json
+{"event":"device_status_changed","level":"info","timestamp":"2026-12-04T03:59:50.158Z","request_id":"lab-trace-401","device_id":"RTR-401","previous_status":"online","status":"offline"}
+```
+
+`request_id` correlates activity from one HTTP request and is returned in the `X-Request-ID` response header. A client-supplied ID is accepted only if it is 1-64 letters, digits, underscores, or hyphens; otherwise NetPulse generates one. `device_id` identifies a stored device and may appear in business events. It is not a request correlation ID.
+
+Application logs use `INFO` for successful business events and request completion, `WARNING` for handled 404/409 domain errors, and `ERROR` for unexpected failures. The logger avoids request bodies and query strings. A last-resort redaction processor masks exact top-level fields named `password`, `token`, `api_key`, `authorization`, or `secret` (case-insensitive). Redaction is not a substitute for safe logging: never log complete request bodies, personal data, or nested sensitive structures.
+
+The API retains synchronous SQLAlchemy sessions and database operations. FastAPI runs synchronous route handlers in its worker threadpool, while the probe explicitly offloads its synchronous lookup; this is a straightforward ASGI integration, not a fully asynchronous database stack.
+
 ## CRUD demonstration
 
 The API demonstrates Create, Read, and Update without exposing a production delete operation. Run `python -m examples.sqlite_crud_demo` to demonstrate Delete against an isolated temporary SQLite database.

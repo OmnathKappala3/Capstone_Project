@@ -14,6 +14,7 @@ class SQLAlchemyDeviceRepository:
     def add_device(self, device: DeviceCreate) -> DeviceResponse:
         row = DeviceRow(**device.model_dump())
         self._session.add(row)
+        self._session.flush()
         return self._to_device_response(row)
 
     def list_devices(self) -> list[DeviceResponse]:
@@ -36,6 +37,7 @@ class SQLAlchemyDeviceRepository:
     def save_alert(self, alert: AlertResponse) -> AlertResponse:
         row = AlertRow(**alert.model_dump())
         self._session.add(row)
+        self._session.flush()
         return alert.model_copy(deep=True)
 
     def list_alerts(self) -> list[AlertResponse]:

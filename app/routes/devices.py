@@ -1,8 +1,10 @@
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
+import structlog
 
 from app.db.database import get_session
+from app.logging_config import safe_device_id_fields
 from app.models import (
     AlertResponse,
     DeviceCreate,
@@ -16,6 +18,7 @@ from app.services.device_service import DeviceService
 from app.services.probe import simulate_device_probe
 
 router = APIRouter()
+logger = structlog.get_logger(__name__)
 
 
 def get_device_service(
@@ -34,6 +37,10 @@ def register_device(
     device: DeviceCreate,
     service: DeviceService = Depends(get_device_service),
 ) -> DeviceResponse:
+    logger.info(
+        "device_registration_requested",
+        **safe_device_id_fields(device.device_id),
+    )
     return service.register(device)
 
 
