@@ -25,7 +25,9 @@ npm ci
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal (normally [http://127.0.0.1:5173](http://127.0.0.1:5173)). Vite proxies `/devices` requests to `http://127.0.0.1:8000`; the dashboard reads the API response and calculates its summary counts from the returned devices.
+Open the Vite URL printed in the terminal (normally [http://127.0.0.1:5173](http://127.0.0.1:5173)). Vite proxies `/devices` requests to `http://127.0.0.1:8000`.
+
+The dashboard supports registering devices using the API's required `device_id`, `name`, `device_type`, and IPv4 `ip_address` fields. The backend defaults a new device to `online` and returns HTTP 409 when its ID already exists. Search is a case-insensitive substring match against device names; status and device-type filters combine with search and are applied by the backend. Summary cards use the unfiltered `/devices/summary` endpoint. Tailwind CSS powers the responsive frontend styling.
 
 ## API walkthrough
 
