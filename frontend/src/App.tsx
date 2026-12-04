@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import AnalyticsDashboard from './components/AnalyticsDashboard'
 import AddDeviceDialog from './components/AddDeviceDialog'
 import {
+  getDeviceAnalytics,
   getDeviceSummary,
   getDevices,
   type Device,
+  type DeviceAnalytics,
   type DeviceStatus,
   type DeviceSummary,
   type DeviceType,
@@ -18,6 +21,15 @@ type SummaryState =
   | { status: 'loading' }
   | { status: 'error'; refreshKey: number }
   | { status: 'success'; summary: DeviceSummary; refreshKey: number }
+
+type AnalyticsState =
+  | { status: 'loading' }
+  | { status: 'error'; message: string; refreshKey: number }
+  | {
+      status: 'success'
+      analytics: DeviceAnalytics
+      refreshKey: number
+    }
 
 interface Filters {
   search: string
@@ -38,11 +50,21 @@ function getErrorMessage(error: unknown): string {
   return 'An unexpected error occurred while loading devices.'
 }
 
+function getAnalyticsErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message
+  }
+  return 'An unexpected error occurred while loading analytics.'
+}
+
 function App() {
   const [inventory, setInventory] = useState<InventoryState>({
     status: 'loading',
   })
   const [summaryState, setSummaryState] = useState<SummaryState>({
+    status: 'loading',
+  })
+  const [analyticsState, setAnalyticsState] = useState<AnalyticsState>({
     status: 'loading',
   })
   const [filters, setFilters] = useState<Filters>(initialFilters)
@@ -114,6 +136,28 @@ function App() {
     return () => controller.abort()
   }, [refreshKey])
 
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadAnalytics() {
+      try {
+        const analytics = await getDeviceAnalytics(controller.signal)
+        setAnalyticsState({ status: 'success', analytics, refreshKey })
+      } catch (error: unknown) {
+        if (!controller.signal.aborted) {
+          setAnalyticsState({
+            status: 'error',
+            message: getAnalyticsErrorMessage(error),
+            refreshKey,
+          })
+        }
+      }
+    }
+
+    void loadAnalytics()
+    return () => controller.abort()
+  }, [refreshKey])
+
   const currentInventory =
     inventory.status !== 'loading' &&
     inventory.requestKey === inventoryRequestKey
@@ -123,6 +167,11 @@ function App() {
     summaryState.status !== 'loading' &&
     summaryState.refreshKey === refreshKey
       ? summaryState
+      : null
+  const currentAnalytics =
+    analyticsState.status !== 'loading' &&
+    analyticsState.refreshKey === refreshKey
+      ? analyticsState
       : null
   const isInventoryLoading = currentInventory === null
 
@@ -278,6 +327,11 @@ function App() {
             tone="red"
           />
         </section>
+
+        <AnalyticsDashboard
+          onRetry={retry}
+          state={currentAnalytics ?? { status: 'loading' }}
+        />
 
         <section
           aria-labelledby="inventory-title"

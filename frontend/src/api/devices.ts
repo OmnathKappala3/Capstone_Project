@@ -25,6 +25,39 @@ export interface DeviceSummary {
   offline_count: number
 }
 
+export interface DeviceTypeBreakdown {
+  device_type: string
+  total_count: number
+  online_count: number
+  offline_count: number
+}
+
+export interface DeviceAlertCount {
+  device_id: string
+  device_name: string
+  alert_count: number
+}
+
+export interface LatestDeviceAlert {
+  alert_id: number
+  device_id: string
+  device_name: string
+  message: string
+  timestamp: string
+}
+
+export interface DeviceAnalytics {
+  total_devices: number
+  online_count: number
+  offline_count: number
+  device_type_breakdown: DeviceTypeBreakdown[]
+  total_alerts: number
+  alert_counts_by_device: DeviceAlertCount[]
+  repeated_alert_devices: DeviceAlertCount[]
+  repeated_alert_device_count: number
+  latest_alerts: LatestDeviceAlert[]
+}
+
 export interface DeviceFilters {
   search: string
   status: DeviceStatus | 'all'
@@ -109,6 +142,159 @@ function parseDeviceSummary(value: unknown): DeviceSummary {
   return { total_devices, online_count, offline_count }
 }
 
+function parseDeviceTypeBreakdown(
+  value: unknown,
+  index: number,
+): DeviceTypeBreakdown {
+  if (
+    !isRecord(value) ||
+    typeof value.device_type !== 'string' ||
+    !isNonNegativeInteger(value.total_count) ||
+    !isNonNegativeInteger(value.online_count) ||
+    !isNonNegativeInteger(value.offline_count) ||
+    value.total_count !== value.online_count + value.offline_count
+  ) {
+    throw new Error(
+      `The analytics service returned an invalid device-type record at position ${index + 1}.`,
+    )
+  }
+
+  return {
+    device_type: value.device_type,
+    total_count: value.total_count,
+    online_count: value.online_count,
+    offline_count: value.offline_count,
+  }
+}
+
+function parseDeviceAlertCount(
+  value: unknown,
+  index: number,
+): DeviceAlertCount {
+  if (
+    !isRecord(value) ||
+    typeof value.device_id !== 'string' ||
+    typeof value.device_name !== 'string' ||
+    !isNonNegativeInteger(value.alert_count)
+  ) {
+    throw new Error(
+      `The analytics service returned an invalid alert-count record at position ${index + 1}.`,
+    )
+  }
+
+  return {
+    device_id: value.device_id,
+    device_name: value.device_name,
+    alert_count: value.alert_count,
+  }
+}
+
+function parseLatestDeviceAlert(
+  value: unknown,
+  index: number,
+): LatestDeviceAlert {
+  if (
+    !isRecord(value) ||
+    !isNonNegativeInteger(value.alert_id) ||
+    typeof value.device_id !== 'string' ||
+    typeof value.device_name !== 'string' ||
+    typeof value.message !== 'string' ||
+    typeof value.timestamp !== 'string' ||
+    Number.isNaN(Date.parse(value.timestamp))
+  ) {
+    throw new Error(
+      `The analytics service returned an invalid latest-alert record at position ${index + 1}.`,
+    )
+  }
+
+  return {
+    alert_id: value.alert_id,
+    device_id: value.device_id,
+    device_name: value.device_name,
+    message: value.message,
+    timestamp: value.timestamp,
+  }
+}
+
+function parseAnalyticsList<Value>(
+  value: unknown,
+  parseItem: (item: unknown, index: number) => Value,
+  errorMessage: string,
+): Value[] {
+  if (!Array.isArray(value)) {
+    throw new Error(errorMessage)
+  }
+  return value.map(parseItem)
+}
+
+function parseDeviceAnalytics(value: unknown): DeviceAnalytics {
+  if (!isRecord(value)) {
+    throw new Error('The analytics service returned an invalid response.')
+  }
+
+  const {
+    total_devices,
+    online_count,
+    offline_count,
+    device_type_breakdown,
+    total_alerts,
+    alert_counts_by_device,
+    repeated_alert_devices,
+    repeated_alert_device_count,
+    latest_alerts,
+  } = value
+  if (
+    !isNonNegativeInteger(total_devices) ||
+    !isNonNegativeInteger(online_count) ||
+    !isNonNegativeInteger(offline_count) ||
+    !isNonNegativeInteger(total_alerts) ||
+    !isNonNegativeInteger(repeated_alert_device_count) ||
+    total_devices !== online_count + offline_count
+  ) {
+    throw new Error('The analytics service returned invalid totals.')
+  }
+
+  const parsedDeviceTypes = parseAnalyticsList(
+    device_type_breakdown,
+    parseDeviceTypeBreakdown,
+    'The analytics service returned an invalid device-type breakdown.',
+  )
+  const parsedAlertCounts = parseAnalyticsList(
+    alert_counts_by_device,
+    parseDeviceAlertCount,
+    'The analytics service returned invalid per-device alert counts.',
+  )
+  const parsedRepeatedDevices = parseAnalyticsList(
+    repeated_alert_devices,
+    parseDeviceAlertCount,
+    'The analytics service returned an invalid repeated-alert list.',
+  )
+  const parsedLatestAlerts = parseAnalyticsList(
+    latest_alerts,
+    parseLatestDeviceAlert,
+    'The analytics service returned an invalid latest-alert list.',
+  )
+
+  if (
+    repeated_alert_device_count !== parsedRepeatedDevices.length ||
+    parsedRepeatedDevices.some((device) => device.alert_count < 2)
+  ) {
+    throw new Error('The analytics service returned inconsistent repeated-alert totals.')
+  }
+
+  return {
+    total_devices,
+    online_count,
+    offline_count,
+    device_type_breakdown: parsedDeviceTypes,
+    total_alerts,
+    alert_counts_by_device: parsedAlertCounts,
+    repeated_alert_devices: parsedRepeatedDevices,
+    repeated_alert_device_count,
+    latest_alerts: parsedLatestAlerts,
+  }
+}
+
 function getDetailMessage(value: unknown): string | undefined {
   if (!isRecord(value)) {
     return undefined
@@ -188,6 +374,13 @@ export async function getDeviceSummary(
 ): Promise<DeviceSummary> {
   const payload = await requestJson('/devices/summary', { signal })
   return parseDeviceSummary(payload)
+}
+
+export async function getDeviceAnalytics(
+  signal: AbortSignal,
+): Promise<DeviceAnalytics> {
+  const payload = await requestJson('/analytics/devices', { signal })
+  return parseDeviceAnalytics(payload)
 }
 
 export async function createDevice(
