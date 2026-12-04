@@ -2,6 +2,8 @@
 
 NetPulse is a small modular-monolith FastAPI API for registering network devices and recording an alert when a device first transitions from online to offline. Devices and alerts are stored in the local SQLite database `netpulse.db` and persist across application restarts.
 
+The independent Django Fundamentals & Admin capstone is in [capStoneProject8](capStoneProject8/README.md). It has its own settings, dependencies, and SQLite database; it does not use this FastAPI application's database.
+
 Hands-on 2 adds a collection-based device summary and a deterministic asynchronous simulated probe. The probe does not contact a real device or change saved status or alerts.
 
 ## Setup and run

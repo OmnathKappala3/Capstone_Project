@@ -1,0 +1,80 @@
+{% extends "devices/base.html" %}
+
+{% block title %}Devices | NetPulse{% endblock %}
+
+{% block content %}
+<header class="page-header">
+    <div>
+        <p class="eyebrow">Network operations</p>
+        <h1>Device inventory</h1>
+        <p class="page-subtitle">Search and filter the devices registered across your network.</p>
+    </div>
+    <a class="button button-primary" href="{{ add_device_url }}">＋ Add device</a>
+</header>
+
+<section class="panel">
+    <form class="filter-form" method="get" action="{% url 'devices:list' %}">
+        <label class="search-field">
+            <span class="visually-hidden">Search device name, ID, IP address, or location</span>
+            <input type="search" name="q" value="{{ query }}" placeholder="Search name, ID, IP, or location">
+        </label>
+        <label>
+            <span class="visually-hidden">Device type</span>
+            <select name="device_type">
+                <option value="">All device types</option>
+                {% for value, label in device_types %}
+                <option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            <span class="visually-hidden">Status</span>
+            <select name="status">
+                <option value="">All statuses</option>
+                {% for value, label in statuses %}
+                <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button class="button button-primary" type="submit">Apply filters</button>
+        <a class="button button-quiet" href="{% url 'devices:list' %}">Clear</a>
+    </form>
+
+    <div class="inventory-heading">
+        <h2>Inventory</h2>
+        <span class="result-count">{{ devices|length }} device{{ devices|length|pluralize }}</span>
+    </div>
+    {% if devices %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Device ID</th><th>Name</th><th>Type</th><th>IP address</th>
+                    <th>Status</th><th>Location</th><th>Created</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for device in devices %}
+                <tr>
+                    <td class="device-id-cell">{{ device.device_id }}</td>
+                    <td class="device-name">{{ device.device_name }}</td>
+                    <td>{{ device.device_type }}</td>
+                    <td><code>{{ device.ip_address }}</code></td>
+                    <td><span class="status status-{{ device.status|lower }}">{{ device.status }}</span></td>
+                    <td>{{ device.location }}</td>
+                    <td>{{ device.created_at|date:"M j, Y" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <span class="empty-mark" aria-hidden="true">⌕</span>
+        <h3>No matching devices</h3>
+        <p>Try changing or clearing the search and filter values.</p>
+        <a class="button button-secondary" href="{% url 'devices:list' %}">Clear filters</a>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}
