@@ -1,21 +1,38 @@
 # NetPulse
 
-NetPulse is a small modular-monolith FastAPI API for registering network devices and recording an alert when a device first transitions from online to offline. Devices and alerts are stored in the local SQLite database `netpulse.db` and persist across application restarts.
+NetPulse is a FastAPI + React network operations dashboard. It supports authenticated device inventory and alert monitoring, with administrator-only device writes. Devices and alerts are stored in the local SQLite database `netpulse.db` and persist across application restarts.
 
 The independent Django Fundamentals & Admin capstone is in [capStoneProject8](capStoneProject8/README.md). It has its own settings, dependencies, and SQLite database; it does not use this FastAPI application's database.
 
 Hands-on 2 adds a collection-based device summary and a deterministic asynchronous simulated probe. The probe does not contact a real device or change saved status or alerts.
 
+## Contents
+
+- [FastAPI setup](#setup-and-run)
+- [React dashboard](#react-dashboard)
+- [Authentication and secure access](#authentication-and-secure-access)
+- [API walkthrough and endpoints](#api-walkthrough)
+- [Security assessment](SECURITY_ASSESSMENT.md)
+- [Architecture and runtime](#architecture)
+- [Structured logs and tracing](#structured-logs-and-request-tracing)
+- [CRUD demo and tests](#crud-demonstration)
+- [Test and build results](#tests)
+- [Independent Django capstone](capStoneProject8/README.md)
+
 ## Setup and run
+
+Install the Python dependencies, then create a private local environment file. Replace the JWT key and demo-password placeholders in `.env` before use; never commit or share that file. A random process-local signing key is generated if `JWT_SECRET_KEY` is absent, but it changes on restart, so configure a stable random value for normal local use.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 python -m pip install -r requirements.txt
-python -m uvicorn app.main:app --reload
+cp .env.example .env       # Windows: Copy-Item .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+python -m uvicorn app.main:app --reload --port 8001
 ```
 
-Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for Swagger UI.
+Use the generated value as `JWT_SECRET_KEY` in your local `.env`, then open [http://127.0.0.1:8001/docs](http://127.0.0.1:8001/docs) for Swagger UI. The API adds a `users` table through SQLAlchemy `create_all()` without replacing existing devices or alerts. Back up `netpulse.db` before the first schema update.
 
 ## React dashboard
 
@@ -27,16 +44,40 @@ npm ci
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal (normally [http://127.0.0.1:5173](http://127.0.0.1:5173)). Vite proxies `/devices`, `/devices/summary`, and `/analytics` to `http://127.0.0.1:8000`.
+Open the Vite URL printed in the terminal (normally [http://127.0.0.1:5173](http://127.0.0.1:5173)). Vite proxies `/auth`, `/devices`, and `/analytics` to `http://127.0.0.1:8001`.
 
-The dashboard supports registering devices using the API's required `device_id`, `name`, `device_type`, and IPv4 `ip_address` fields. The backend defaults a new device to `online` and returns HTTP 409 when its ID already exists. Search is a case-insensitive substring match against device names; status and device-type filters combine with search and are applied by the backend. Summary cards use the unfiltered `/devices/summary` endpoint. Tailwind CSS powers the responsive frontend styling.
+The dashboard supports registering devices and changing status as an administrator. Viewers retain inventory, alerts, analytics, search, and filters but have no write controls. The backend remains the authorization boundary. Tailwind CSS powers the responsive frontend styling.
+
+## Authentication and secure access
+
+Set two different, private demo passwords in your local `.env` as `DEMO_ADMIN_PASSWORD` and `DEMO_VIEWER_PASSWORD`. Each must contain 12–128 characters. Do not send passwords, signing keys, tokens, or screenshots containing them in chat or commit them. Create the demo accounts with:
+
+```bash
+python -m scripts.seed_users
+```
+
+The seed command creates active `admin` and `viewer` users once, hashes their passwords with Argon2, and skips existing usernames on later runs without replacing their passwords. Its output contains only inserted/skipped counts. If the passwords are missing, still contain placeholders, are too short/long, or match each other, seeding stops with a safe error.
+
+Passwords and JWTs solve different problems: Argon2 stores a one-way password verifier, while the API signs a short-lived (30-minute default) HS256 access token so later requests can prove the authenticated user. Tokens are signature- and expiry-validated, then the current active account and role are fetched from the database for every protected request. The React app keeps the access token and profile in memory only—refreshing the page requires signing in again.
+
+| Operation | Admin | Viewer | No valid token |
+| --- | --- | --- | --- |
+| Read devices, alerts, analytics | Allowed | Allowed | `401 Unauthorized` |
+| Register a device | Allowed | `403 Forbidden` | `401 Unauthorized` |
+| Change device status | Allowed | `403 Forbidden` | `401 Unauthorized` |
+| Health check, login, local API docs | Public | Public | Public |
+
+`POST /auth/login` returns the bearer token; `GET /auth/me` returns a safe profile without a password hash. A `401` from a protected API request returns the browser to the login screen. A `403` shows a permission error and leaves the viewer signed in. Logout clears the in-memory token, user profile, and dashboard state; in-flight dashboard requests are canceled or ignored. Admin-only controls in React are for usability—the FastAPI routes enforce the same role check independently.
+
+Security headers include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: strict-origin-when-cross-origin`. CORS allows only the configured frontend origins (localhost and 127.0.0.1 on port 5173 by default) and the API's required methods and headers. See the [security assessment](SECURITY_ASSESSMENT.md) for the observed controls, tests, and remaining limitations.
 
 ## API walkthrough
 
-1. Register `RTR-101` with `POST /devices` using the example shown in Swagger.
-2. Send `PATCH /devices/RTR-101/status` with `{"status": "offline"}` twice.
-3. `GET /alerts` returns exactly one alert for the first online-to-offline transition. Initial offline registration and repeated offline updates do not create alerts.
-4. `GET /analytics/devices` returns read-only fleet totals, grouped device-type/status counts, per-device alert counts, devices with repeated alerts, and the latest alert for up to five devices.
+1. Sign in through the React UI, or call `POST /auth/login` with a seeded account. In Swagger, use **Authorize** and enter the returned token as `Bearer <access_token>`.
+2. Register `RTR-101` with `POST /devices` using the example shown in Swagger (admin only).
+3. Send `PATCH /devices/RTR-101/status` with `{"status": "offline"}` twice (admin only).
+4. `GET /alerts` returns exactly one alert for the first online-to-offline transition. Initial offline registration and repeated offline updates do not create alerts.
+5. `GET /analytics/devices` returns read-only fleet totals, grouped device-type/status counts, per-device alert counts, devices with repeated alerts, and the latest alert for up to five devices.
 
 `GET /analytics/devices` uses SQL aggregation and a per-device latest-alert subquery. Alert totals include all alert rows; alert breakdowns and latest-alert results are associated with current devices, since the SQLite schema does not declare an alert/device foreign key. Devices without alerts remain present in `alert_counts_by_device` with a count of zero. The analytics route is read-only. `GET /health` returns `{"status": "ok"}`. FastAPI generates `/openapi.json` from the route declarations, request/response models, and documented responses; Swagger UI at `/docs` renders that schema.
 
@@ -86,6 +127,11 @@ Run from the project root:
 
 ```bash
 python -m pytest -q
+cd frontend
+npm run build
+npm run lint
 ```
 
-The analytics tests cover empty databases, devices without alerts, grouped device counts, repeated alerts, latest-alert tie breaking, orphaned alerts, request tracing, and idempotent/reversible demo seeding.
+The authentication tests cover missing, invalid, expired, and tampered tokens; inactive/deleted users; profile redaction; current-role enforcement; admin/viewer writes; CORS; security headers; database constraints; and idempotent user seeding. Existing tests also cover empty analytics, devices without alerts, grouped device counts, repeated alerts, latest-alert tie breaking, orphaned alerts, request tracing, pagination, and reversible demo data.
+
+Latest implementation verification: **62 backend tests passed** (with one existing Starlette/httpx deprecation warning); `npm run build` and `npm run lint` both completed successfully. The login page was checked in a browser at desktop and mobile viewport sizes, and invalid credentials produced the expected generic error. Successful Admin/Viewer browser sessions still require the learner to set private passwords locally and run the seeder.

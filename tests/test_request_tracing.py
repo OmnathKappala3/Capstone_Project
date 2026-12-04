@@ -14,6 +14,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from starlette.requests import Request
 
+from app.auth import get_current_user
 from app.db.database import Base, create_session_dependency
 from app.main import (
     app,
@@ -25,7 +26,10 @@ from app.routes import devices as device_routes
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
+def client(
+    tmp_path: Path,
+    admin_user_dependency: object,
+) -> Iterator[TestClient]:
     engine = create_engine(
         f"sqlite:///{tmp_path / 'request-tracing.db'}",
         connect_args={"check_same_thread": False},
@@ -35,6 +39,7 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
     app.dependency_overrides[device_routes.get_session] = (
         create_session_dependency(factory)
     )
+    app.dependency_overrides[get_current_user] = admin_user_dependency
     configure_logging()
 
     try:

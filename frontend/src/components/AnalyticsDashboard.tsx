@@ -65,7 +65,7 @@ function AnalyticsContent({ analytics }: { analytics: DeviceAnalytics }) {
       </div>
 
       <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
-        <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+        <section className="min-w-0 rounded-2xl border border-slate-200/80 bg-gradient-to-br from-white to-slate-50/70 p-4 shadow-sm shadow-slate-900/[0.03] sm:p-5">
           <div className="mb-5">
             <h3 className="font-semibold text-slate-900">
               Device status by type
@@ -93,15 +93,15 @@ function AnalyticsContent({ analytics }: { analytics: DeviceAnalytics }) {
                   <span className="text-sm font-medium capitalize text-slate-700">
                     {bar.deviceType}
                   </span>
-                  <div className="flex h-7 overflow-hidden rounded-md bg-slate-100">
+                  <div className="flex h-8 overflow-hidden rounded-full bg-slate-100 p-0.5">
                     <span
                       aria-hidden="true"
-                      className="h-full bg-emerald-500 transition-[width]"
+                      className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-emerald-500 transition-[width]"
                       style={{ width: `${onlineWidth}%` }}
                     />
                     <span
                       aria-hidden="true"
-                      className="h-full bg-rose-500 transition-[width]"
+                      className="h-full rounded-full bg-gradient-to-r from-rose-400 to-rose-500 transition-[width]"
                       style={{ width: `${offlineWidth}%` }}
                     />
                   </div>
@@ -130,7 +130,7 @@ function AnalyticsContent({ analytics }: { analytics: DeviceAnalytics }) {
           )}
         </section>
 
-        <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+        <section className="min-w-0 rounded-2xl border border-slate-200/80 bg-gradient-to-br from-white to-slate-50/70 p-4 shadow-sm shadow-slate-900/[0.03] sm:p-5">
           <div className="mb-4">
             <h3 className="font-semibold text-slate-900">
               Repeated-alert devices
@@ -141,7 +141,7 @@ function AnalyticsContent({ analytics }: { analytics: DeviceAnalytics }) {
           </div>
           {analytics.repeated_alert_devices.length === 0 ? (
             <p
-              className="rounded-lg bg-slate-50 px-3 py-6 text-center text-sm text-slate-500"
+            className="rounded-xl border border-dashed border-slate-200 bg-slate-50/80 px-3 py-8 text-center text-sm text-slate-500"
               role="status"
             >
               No devices have repeated alerts.
@@ -180,7 +180,7 @@ function AnalyticsContent({ analytics }: { analytics: DeviceAnalytics }) {
         </section>
       </div>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+      <section className="rounded-2xl border border-slate-200/80 bg-gradient-to-br from-white to-slate-50/70 p-4 shadow-sm shadow-slate-900/[0.03] sm:p-5">
         <div className="mb-4">
           <h3 className="font-semibold text-slate-900">Latest alerts</h3>
           <p className="mt-1 text-xs text-slate-500">
@@ -200,7 +200,7 @@ function AnalyticsContent({ analytics }: { analytics: DeviceAnalytics }) {
           <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {analytics.latest_alerts.map((alert) => (
               <li
-                className="rounded-lg border border-slate-200 bg-slate-50/70 p-4"
+                className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/[0.03] transition duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md"
                 key={alert.alert_id}
               >
                 <div className="flex items-start justify-between gap-3">
@@ -248,13 +248,19 @@ function MetricCard({
       : 'bg-amber-500'
 
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-900/5 sm:p-5">
+    <article className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-br from-white to-slate-50 p-5 shadow-sm shadow-slate-900/[0.04] sm:p-6">
+      <span
+        aria-hidden="true"
+        className={`absolute -right-7 -top-8 size-24 rounded-full opacity-[0.08] ${
+          tone === 'blue' ? 'bg-blue-600' : 'bg-amber-500'
+        }`}
+      />
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-sm font-medium text-slate-500">{label}</p>
+          <p className="text-xs font-semibold tracking-wide text-slate-500">{label}</p>
           <p
             aria-live="polite"
-            className={`mt-3 text-3xl font-bold tracking-tight ${
+            className={`mt-4 text-3xl font-bold tracking-tight tabular-nums ${
               tone === 'blue' ? 'text-blue-700' : 'text-amber-700'
             }`}
           >
@@ -286,12 +292,12 @@ export default function AnalyticsDashboard({
   return (
     <section
       aria-labelledby="analytics-title"
-      className="mb-6 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 shadow-sm shadow-slate-900/5 sm:p-6"
+      className="mb-7 rounded-[1.5rem] border border-slate-200/80 bg-white/80 p-4 shadow-[0_18px_50px_-36px_rgba(15,23,42,0.3)] backdrop-blur-sm sm:p-6"
     >
       <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="mb-1 text-[10px] font-bold tracking-[0.16em] text-slate-500">
-            SQLITE ANALYTICS
+          <p className="mb-1 text-[9px] font-bold tracking-[0.18em] text-blue-600">
+            NETWORK INTELLIGENCE
           </p>
           <h2
             className="text-lg font-bold tracking-tight text-slate-900"
@@ -301,7 +307,7 @@ export default function AnalyticsDashboard({
           </h2>
         </div>
         {state.status === 'success' && (
-          <p className="text-xs text-slate-500">
+          <p className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
             Based on {state.analytics.total_devices}{' '}
             {state.analytics.total_devices === 1 ? 'device' : 'devices'}
           </p>

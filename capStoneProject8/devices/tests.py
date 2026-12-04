@@ -1,3 +1,4 @@
+from datetime import timedelta
 from io import StringIO
 from ipaddress import ip_address
 
@@ -6,6 +7,7 @@ from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from .management.commands.seed_devices import SEED_DEVICES
 from .models import Device
@@ -73,13 +75,35 @@ class DashboardAndInventoryTests(DeviceFactoryMixin, TestCase):
             device_type=Device.DeviceType.SWITCH,
             ip_address="192.168.10.2",
             status=Device.Status.OFFLINE,
+            location="Bengaluru",
         )
         response = self.client.get(reverse("devices:dashboard"))
 
         self.assertEqual(response.context["total_devices"], 2)
         self.assertEqual(response.context["online_devices"], 1)
         self.assertEqual(response.context["offline_devices"], 1)
-        self.assertEqual(response.context["location_count"], 1)
+        self.assertEqual(response.context["location_count"], 2)
+
+    def test_dashboard_recent_devices_are_newest_first_and_limited(self):
+        created_at = timezone.now()
+        for index in range(7):
+            device = self.make_device(device_id=f"RTR-RECENT-{index:02d}")
+            Device.objects.filter(pk=device.pk).update(
+                created_at=created_at + timedelta(seconds=index),
+            )
+
+        response = self.client.get(reverse("devices:dashboard"))
+
+        self.assertEqual(
+            [device.device_id for device in response.context["recent_devices"]],
+            [
+                "RTR-RECENT-06",
+                "RTR-RECENT-05",
+                "RTR-RECENT-04",
+                "RTR-RECENT-03",
+                "RTR-RECENT-02",
+            ],
+        )
 
     def test_inventory_lists_fields_and_admin_add_link(self):
         self.make_device()
@@ -153,6 +177,33 @@ class DashboardAndInventoryTests(DeviceFactoryMixin, TestCase):
         self.assertEqual(empty_response.status_code, 200)
         self.assertEqual(len(empty_response.context["devices"]), 0)
         self.assertContains(empty_response, "No matching devices")
+
+    def test_inventory_paginates_and_keeps_filters_in_page_links(self):
+        for index in range(30):
+            self.make_device(device_id=f"RTR-{index:03d}")
+
+        response = self.client.get(
+            reverse("devices:list"),
+            {
+                "q": "Test Router",
+                "device_type": Device.DeviceType.ROUTER,
+                "status": Device.Status.ONLINE,
+                "page": "2",
+            },
+        )
+
+        self.assertEqual(response.context["devices"].number, 2)
+        self.assertEqual(len(response.context["devices"]), 5)
+        self.assertEqual(response.context["devices"].paginator.count, 30)
+        self.assertIn("q=Test+Router", response.context["pagination_query"])
+        self.assertIn("status=Online", response.context["pagination_query"])
+        self.assertContains(response, "Page 2 of 2")
+
+        invalid_page = self.client.get(reverse("devices:list"), {"page": "not-a-page"})
+        self.assertEqual(invalid_page.context["devices"].number, 1)
+
+        out_of_range_page = self.client.get(reverse("devices:list"), {"page": "999"})
+        self.assertEqual(out_of_range_page.context["devices"].number, 2)
 
     def test_add_device_link_uses_admin_route(self):
         response = self.client.get(reverse("devices:dashboard"))

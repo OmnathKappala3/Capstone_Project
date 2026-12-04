@@ -41,12 +41,18 @@ function isDeviceType(value: string): value is DeviceType {
 function AddDeviceDialog({ onClose, onCreated }: AddDeviceDialogProps) {
   const dialogRef = useRef<HTMLElement>(null)
   const deviceIdRef = useRef<HTMLInputElement>(null)
+  const requestControllerRef = useRef<AbortController | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   useEffect(() => {
     deviceIdRef.current?.focus()
   }, [])
+
+  useEffect(
+    () => () => requestControllerRef.current?.abort(),
+    [],
+  )
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -105,24 +111,32 @@ function AddDeviceDialog({ onClose, onCreated }: AddDeviceDialogProps) {
     }
 
     setIsSubmitting(true)
+    const controller = new AbortController()
+    requestControllerRef.current = controller
     try {
       const device = await createDevice({
         device_id: deviceId,
         name,
         device_type: typeValue,
         ip_address: ipAddress,
-      })
+      }, controller.signal)
       setIsSubmitting(false)
       onCreated(device)
     } catch (error: unknown) {
-      setErrorMessage(getSubmissionError(error))
-      setIsSubmitting(false)
+      if (!controller.signal.aborted) {
+        setErrorMessage(getSubmissionError(error))
+        setIsSubmitting(false)
+      }
+    } finally {
+      if (requestControllerRef.current === controller) {
+        requestControllerRef.current = null
+      }
     }
   }
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-md"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !isSubmitting) {
           onClose()
@@ -132,11 +146,11 @@ function AddDeviceDialog({ onClose, onCreated }: AddDeviceDialogProps) {
       <section
         aria-labelledby="add-device-title"
         aria-modal="true"
-        className="max-h-[calc(100vh-2rem)] w-full max-w-xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+        className="max-h-[calc(100vh-2rem)] w-full max-w-xl overflow-y-auto rounded-[1.75rem] border border-white/60 bg-white shadow-[0_30px_90px_-28px_rgba(2,6,23,0.65)]"
         ref={dialogRef}
         role="dialog"
       >
-        <div className="flex items-start justify-between border-b border-slate-200 px-6 py-5 sm:px-7">
+        <div className="flex items-start justify-between border-b border-slate-100 bg-[linear-gradient(145deg,#ffffff_0%,#f4f8ff_100%)] px-6 py-6 sm:px-7">
           <div>
             <p className="text-xs font-bold tracking-[0.16em] text-blue-700">
               DEVICE MANAGEMENT
@@ -174,7 +188,7 @@ function AddDeviceDialog({ onClose, onCreated }: AddDeviceDialogProps) {
             </label>
             <input
               autoComplete="off"
-              className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-100"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100"
               id="device-id"
               name="device_id"
               placeholder="RTR-106"
@@ -192,7 +206,7 @@ function AddDeviceDialog({ onClose, onCreated }: AddDeviceDialogProps) {
             </label>
             <input
               autoComplete="off"
-              className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-100"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100"
               id="device-name"
               name="name"
               placeholder="Chennai-Edge-Router"
@@ -209,7 +223,7 @@ function AddDeviceDialog({ onClose, onCreated }: AddDeviceDialogProps) {
                 Device type <span className="text-rose-600">*</span>
               </label>
               <select
-                className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition focus:border-blue-600 focus:ring-4 focus:ring-blue-100"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100"
                 defaultValue=""
                 id="device-type"
                 name="device_type"
@@ -235,7 +249,7 @@ function AddDeviceDialog({ onClose, onCreated }: AddDeviceDialogProps) {
               </label>
               <input
                 autoComplete="off"
-                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-100"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100"
                 id="ip-address"
                 inputMode="decimal"
                 maxLength={15}
@@ -270,7 +284,7 @@ function AddDeviceDialog({ onClose, onCreated }: AddDeviceDialogProps) {
               Cancel
             </button>
             <button
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-700 to-indigo-700 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-700/15 transition hover:-translate-y-0.5 hover:from-blue-800 hover:to-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
               disabled={isSubmitting}
               type="submit"
             >

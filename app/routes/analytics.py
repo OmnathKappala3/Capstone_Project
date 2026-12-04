@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.auth import get_current_user
 from app.db.database import get_session
 from app.models import DeviceAnalytics
 from app.repositories.sqlalchemy_analytics_repository import (
@@ -10,7 +11,7 @@ from app.repositories.sqlalchemy_analytics_repository import (
 )
 from app.services.analytics_service import AnalyticsService
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 def get_analytics_service(

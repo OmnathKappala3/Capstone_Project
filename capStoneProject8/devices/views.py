@@ -1,4 +1,5 @@
-from django.db.models import Q
+from django.core.paginator import Paginator
+from django.db.models import Count, Q
 from django.shortcuts import render
 from django.urls import reverse
 
@@ -6,13 +7,18 @@ from .models import Device
 
 
 def dashboard(request):
-    devices = Device.objects.all()
+    summary = Device.objects.aggregate(
+        total=Count("pk"),
+        online=Count("pk", filter=Q(status=Device.Status.ONLINE)),
+        offline=Count("pk", filter=Q(status=Device.Status.OFFLINE)),
+        locations=Count("location", distinct=True),
+    )
     context = {
-        "total_devices": devices.count(),
-        "online_devices": devices.filter(status=Device.Status.ONLINE).count(),
-        "offline_devices": devices.filter(status=Device.Status.OFFLINE).count(),
-        "location_count": devices.values("location").distinct().count(),
-        "recent_devices": devices[:5],
+        "total_devices": summary["total"],
+        "online_devices": summary["online"],
+        "offline_devices": summary["offline"],
+        "location_count": summary["locations"],
+        "recent_devices": Device.objects.order_by("-created_at", "device_id")[:5],
         "add_device_url": reverse("admin:devices_device_add"),
     }
     return render(request, "devices/dashboard.html", context)
@@ -44,8 +50,13 @@ def device_list(request):
     else:
         devices = devices.filter(status=selected_status)
 
+    paginator = Paginator(devices.order_by("device_id"), 25)
+    page = paginator.get_page(request.GET.get("page"))
+    pagination_query = request.GET.copy()
+    pagination_query.pop("page", None)
     context = {
-        "devices": devices.order_by("device_id"),
+        "devices": page,
+        "pagination_query": pagination_query.urlencode(),
         "query": query,
         "selected_type": selected_type,
         "selected_status": selected_status,

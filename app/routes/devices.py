@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 import structlog
 
+from app.auth import get_current_user, require_admin
 from app.db.database import get_session
 from app.logging_config import safe_device_id_fields
 from app.models import (
@@ -21,7 +22,7 @@ from app.repositories.sqlalchemy_device_repository import SQLAlchemyDeviceReposi
 from app.services.device_service import DeviceService
 from app.services.probe import simulate_device_probe
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 logger = structlog.get_logger(__name__)
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
@@ -42,6 +43,7 @@ def get_device_service(
 def register_device(
     device: DeviceCreate,
     service: DeviceService = Depends(get_device_service),
+    _: object = Depends(require_admin),
 ) -> DeviceResponse:
     logger.info(
         "device_registration_requested",
@@ -101,6 +103,7 @@ def update_device_status(
     device_id: str,
     update: StatusUpdate,
     service: DeviceService = Depends(get_device_service),
+    _: object = Depends(require_admin),
 ) -> DeviceResponse:
     return service.update_status(device_id, update.status)
 

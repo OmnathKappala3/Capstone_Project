@@ -1,3 +1,6 @@
+import { requestJson } from './client'
+export { ApiError } from './client'
+
 export const deviceTypes = ['router', 'switch', 'server'] as const
 export const deviceStatuses = ['online', 'offline'] as const
 
@@ -62,19 +65,6 @@ export interface DeviceFilters {
   search: string
   status: DeviceStatus | 'all'
   deviceType: DeviceType | 'all'
-}
-
-export class ApiError extends Error {
-  readonly status: number
-
-  constructor(
-    message: string,
-    status: number,
-  ) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status
-  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -295,57 +285,6 @@ function parseDeviceAnalytics(value: unknown): DeviceAnalytics {
   }
 }
 
-function getDetailMessage(value: unknown): string | undefined {
-  if (!isRecord(value)) {
-    return undefined
-  }
-
-  if (typeof value.detail === 'string' && value.detail.trim()) {
-    return value.detail
-  }
-
-  if (Array.isArray(value.detail)) {
-    const messages = value.detail.flatMap((item) => {
-      if (!isRecord(item) || typeof item.msg !== 'string') {
-        return []
-      }
-
-      const location = Array.isArray(item.loc)
-        ? item.loc.filter((part) => typeof part === 'string').join('.')
-        : ''
-      return [location ? `${location}: ${item.msg}` : item.msg]
-    })
-    if (messages.length > 0) {
-      return messages.join(' ')
-    }
-  }
-
-  return undefined
-}
-
-async function requestJson(
-  path: string,
-  options: RequestInit = {},
-): Promise<unknown> {
-  const headers = new Headers(options.headers)
-  headers.set('Accept', 'application/json')
-  if (options.body !== undefined) {
-    headers.set('Content-Type', 'application/json')
-  }
-
-  const response = await fetch(path, { ...options, headers })
-  if (!response.ok) {
-    const errorBody: unknown = await response.json().catch(() => undefined)
-    throw new ApiError(
-      getDetailMessage(errorBody) ??
-        `Request failed with HTTP ${response.status}.`,
-      response.status,
-    )
-  }
-
-  return response.json() as Promise<unknown>
-}
-
 export async function getDevices(
   filters: DeviceFilters,
   signal: AbortSignal,
@@ -392,5 +331,21 @@ export async function createDevice(
     body: JSON.stringify(device),
     signal,
   })
+  return parseDevice(payload, 0)
+}
+
+export async function updateDeviceStatus(
+  deviceId: string,
+  status: DeviceStatus,
+  signal?: AbortSignal,
+): Promise<Device> {
+  const payload = await requestJson(
+    `/devices/${encodeURIComponent(deviceId)}/status`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+      signal,
+    },
+  )
   return parseDevice(payload, 0)
 }

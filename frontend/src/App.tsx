@@ -2,15 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import AnalyticsDashboard from './components/AnalyticsDashboard'
 import AddDeviceDialog from './components/AddDeviceDialog'
 import {
+  ApiError,
   getDeviceAnalytics,
   getDeviceSummary,
   getDevices,
+  updateDeviceStatus,
   type Device,
   type DeviceAnalytics,
   type DeviceStatus,
   type DeviceSummary,
   type DeviceType,
 } from './api/devices'
+import { useAuth } from './auth/useAuth'
+import LoginPage from './components/LoginPage'
+import type { AuthUser } from './api/auth'
 
 type InventoryState =
   | { status: 'loading' }
@@ -57,7 +62,8 @@ function getAnalyticsErrorMessage(error: unknown): string {
   return 'An unexpected error occurred while loading analytics.'
 }
 
-function App() {
+function Dashboard({ user }: { user: AuthUser }) {
+  const { logout } = useAuth()
   const [inventory, setInventory] = useState<InventoryState>({
     status: 'loading',
   })
@@ -72,7 +78,15 @@ function App() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [writeError, setWriteError] = useState<string | null>(null)
+  const [updatingDeviceId, setUpdatingDeviceId] = useState<string | null>(null)
   const addButtonRef = useRef<HTMLButtonElement>(null)
+  const writeControllerRef = useRef<AbortController | null>(null)
+
+  useEffect(
+    () => () => writeControllerRef.current?.abort(),
+    [],
+  )
 
   useEffect(() => {
     const timeoutId = window.setTimeout(
@@ -192,6 +206,35 @@ function App() {
     [],
   )
 
+  async function handleStatusChange(device: Device, nextStatus: DeviceStatus) {
+    setWriteError(null)
+    setSuccessMessage(null)
+    setUpdatingDeviceId(device.device_id)
+    const controller = new AbortController()
+    writeControllerRef.current = controller
+    try {
+      await updateDeviceStatus(device.device_id, nextStatus, controller.signal)
+      setSuccessMessage(`${device.name} is now ${nextStatus}.`)
+      setRefreshKey((key) => key + 1)
+    } catch (error: unknown) {
+      if (controller.signal.aborted) {
+        return
+      }
+      setWriteError(
+        error instanceof ApiError && error.status === 403
+          ? 'Your account does not have permission to change device status.'
+          : 'The device status could not be updated. Please try again.',
+      )
+    } finally {
+      if (writeControllerRef.current === controller) {
+        writeControllerRef.current = null
+        if (!controller.signal.aborted) {
+          setUpdatingDeviceId(null)
+        }
+      }
+    }
+  }
+
   function updateFilter<Key extends keyof Filters>(
     key: Key,
     value: Filters[Key],
@@ -209,57 +252,88 @@ function App() {
     filters.deviceType !== 'all'
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="min-h-screen bg-[linear-gradient(180deg,#f8fbff_0%,#f3f6fb_48%,#f7f9fc_100%)] text-slate-900">
+      <header className="sticky top-0 z-30 border-b border-white/70 bg-white/85 shadow-[0_8px_30px_-24px_rgba(15,23,42,0.35)] backdrop-blur-xl">
         <div className="mx-auto flex min-h-[76px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <div
               aria-hidden="true"
-              className="flex size-11 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-sm font-extrabold tracking-tight text-blue-800"
+              className="flex size-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-700 to-cyan-500 text-sm font-extrabold tracking-tight text-white shadow-lg shadow-blue-700/20"
             >
               NP
             </div>
             <div>
-              <p className="text-[10px] font-bold tracking-[0.16em] text-slate-500">
+              <p className="text-[9px] font-bold tracking-[0.2em] text-slate-400">
                 NETWORK OPERATIONS
               </p>
-              <h1 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900">
+              <h1 className="mt-0.5 text-lg font-bold tracking-tight text-slate-950">
                 NetPulse
               </h1>
             </div>
           </div>
-          <p className="hidden text-sm text-slate-500 sm:block">
-            Device monitoring dashboard
-          </p>
+          <div className="flex items-center gap-2 sm:gap-4">
+            <div className="flex items-center gap-2.5 rounded-2xl border border-slate-200/80 bg-white px-2.5 py-1.5 shadow-sm sm:px-3">
+              <span
+                aria-hidden="true"
+                className="flex size-8 items-center justify-center rounded-xl bg-slate-100 text-xs font-bold text-slate-700"
+              >
+                {user.username.slice(0, 1).toUpperCase()}
+              </span>
+              <div className="hidden text-left sm:block">
+                <p className="text-xs font-semibold text-slate-800">
+                  {user.username}
+                </p>
+                <p className="text-[9px] font-bold tracking-[0.14em] text-blue-700 uppercase">
+                  {user.role}
+                </p>
+              </div>
+            </div>
+            <button
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:px-4 sm:text-sm"
+              onClick={logout}
+              type="button"
+            >
+              Log out
+            </button>
+          </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl px-4 pb-8 pt-8 sm:px-6 sm:pt-10 lg:px-8">
         <section
           aria-labelledby="page-title"
-          className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+          className="relative mb-7 overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-950 px-6 py-7 text-white shadow-xl shadow-blue-950/10 sm:px-8 sm:py-9"
         >
-          <div>
-            <p className="mb-2 text-[10px] font-bold tracking-[0.16em] text-slate-500">
-              OVERVIEW
-            </p>
-            <h2
-              className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
-              id="page-title"
-            >
-              Network inventory
-            </h2>
-            <p className="mt-2 text-sm text-slate-500">
-              A live view of registered infrastructure and device health.
-            </p>
+          <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-32 size-96 rounded-full border border-white/10" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-4 -top-16 size-64 rounded-full border border-cyan-200/10" />
+          <div className="relative flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-cyan-200/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold tracking-[0.16em] text-cyan-100 uppercase">
+                <span aria-hidden="true" className="size-1.5 animate-pulse rounded-full bg-cyan-300" />
+                Operations overview
+              </span>
+              <h2
+                className="text-3xl font-bold tracking-tight text-white sm:text-4xl"
+                id="page-title"
+              >
+                Network inventory
+              </h2>
+              <p className="mt-2 max-w-xl text-sm leading-6 text-blue-100/80 sm:text-base">
+                One clear view of your infrastructure, device health, and active alerts.
+              </p>
+            </div>
+            <div className="flex w-fit items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.08] px-4 py-3 backdrop-blur-md">
+              <span className="flex size-10 items-center justify-center rounded-xl bg-emerald-400/15 text-emerald-300">
+                <svg aria-hidden="true" className="size-5" fill="none" viewBox="0 0 24 24">
+                  <path d="M4 12h4l2.2-6 3.6 12 2.2-6H20" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
+                </svg>
+              </span>
+              <span>
+                <span className="block text-[9px] font-bold tracking-[0.16em] text-blue-100/60 uppercase">Workspace</span>
+                <span className="mt-0.5 block text-sm font-semibold text-white">Infrastructure health</span>
+              </span>
+            </div>
           </div>
-          <span className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
-            <span
-              aria-hidden="true"
-              className="size-2 rounded-full bg-emerald-500"
-            />
-            Live inventory
-          </span>
         </section>
 
         {successMessage && (
@@ -277,6 +351,15 @@ function App() {
               <span aria-hidden="true">&times;</span>
             </button>
           </div>
+        )}
+
+        {writeError && (
+          <p
+            className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+            role="alert"
+          >
+            {writeError}
+          </p>
         )}
 
         {currentSummary?.status === 'error' && (
@@ -297,7 +380,7 @@ function App() {
 
         <section
           aria-label="Device summary"
-          className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4"
+          className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-3"
         >
           <SummaryCard
             label="Total Devices"
@@ -335,12 +418,12 @@ function App() {
 
         <section
           aria-labelledby="inventory-title"
-          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/5"
+          className="overflow-hidden rounded-[1.5rem] border border-slate-200/80 bg-white shadow-[0_18px_50px_-36px_rgba(15,23,42,0.35)]"
         >
-          <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div>
-              <p className="mb-1 text-[10px] font-bold tracking-[0.16em] text-slate-500">
-                OVERVIEW
+              <p className="mb-1 text-[9px] font-bold tracking-[0.18em] text-blue-600">
+                YOUR FLEET
               </p>
               <div className="flex items-center gap-3">
                 <h2
@@ -360,23 +443,30 @@ function App() {
                 </span>
               </div>
             </div>
-            <button
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 sm:w-auto"
-              onClick={() => {
-                setSuccessMessage(null)
-                setIsAddDialogOpen(true)
-              }}
-              ref={addButtonRef}
-              type="button"
-            >
-              <span aria-hidden="true" className="text-lg leading-none">
-                +
+            {user.role === 'admin' ? (
+              <button
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 sm:w-auto"
+                onClick={() => {
+                  setSuccessMessage(null)
+                  setWriteError(null)
+                  setIsAddDialogOpen(true)
+                }}
+                ref={addButtonRef}
+                type="button"
+              >
+                <span aria-hidden="true" className="text-lg leading-none">
+                  +
+                </span>
+                Add device
+              </button>
+            ) : (
+              <span className="w-fit rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">
+                Read-only access
               </span>
-              Add device
-            </button>
+            )}
           </div>
 
-          <div className="grid gap-3 border-b border-slate-200 bg-slate-50/70 px-4 py-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-[minmax(240px,1fr)_180px_180px_auto]">
+          <div className="grid gap-3 border-b border-slate-100 bg-slate-50/70 px-4 py-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-[minmax(240px,1fr)_180px_180px_auto]">
             <div>
               <label
                 className="sr-only"
@@ -522,6 +612,9 @@ function App() {
                     <TableHeading>Device type</TableHeading>
                     <TableHeading>IP address</TableHeading>
                     <TableHeading>Status</TableHeading>
+                    {user.role === 'admin' && (
+                      <TableHeading>Admin action</TableHeading>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -547,6 +640,31 @@ function App() {
                       <td className="whitespace-nowrap px-5 py-4">
                         <StatusBadge status={device.status} />
                       </td>
+                      {user.role === 'admin' && (
+                        <td className="whitespace-nowrap px-5 py-4">
+                          <label
+                            className="sr-only"
+                            htmlFor={`status-${device.device_id}`}
+                          >
+                            Change status for {device.name}
+                          </label>
+                          <select
+                            className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-100 disabled:opacity-50"
+                            disabled={updatingDeviceId !== null}
+                            id={`status-${device.device_id}`}
+                            onChange={(event) => {
+                              const value = event.currentTarget.value
+                              if (value === 'online' || value === 'offline') {
+                                void handleStatusChange(device, value)
+                              }
+                            }}
+                            value={device.status}
+                          >
+                            <option value="online">Online</option>
+                            <option value="offline">Offline</option>
+                          </select>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -555,8 +673,8 @@ function App() {
           )}
         </section>
 
-        <footer className="flex flex-col gap-2 px-1 pt-4 text-xs text-slate-400 sm:flex-row sm:justify-between">
-          <span>NetPulse Infrastructure Monitoring</span>
+        <footer className="flex flex-col gap-2 px-1 pt-5 text-[11px] text-slate-400 sm:flex-row sm:justify-between">
+          <span>NetPulse · Infrastructure monitoring</span>
           {currentInventory?.status === 'success' && (
             <span aria-live="polite">
               Showing {currentInventory.devices.length}{' '}
@@ -566,7 +684,7 @@ function App() {
         </footer>
       </main>
 
-      {isAddDialogOpen && (
+      {isAddDialogOpen && user.role === 'admin' && (
         <AddDeviceDialog
           onClose={closeAddDialog}
           onCreated={handleDeviceCreated}
@@ -574,6 +692,11 @@ function App() {
       )}
     </div>
   )
+}
+
+function App() {
+  const { user } = useAuth()
+  return user ? <Dashboard user={user} /> : <LoginPage />
 }
 
 interface SummaryCardProps {
@@ -589,21 +712,44 @@ const summaryToneClasses: Record<SummaryCardProps['tone'], string> = {
 }
 
 function SummaryCard({ label, value, tone }: SummaryCardProps) {
+  const details: Record<SummaryCardProps['tone'], string> = {
+    blue: 'Across your registered inventory',
+    green: 'Currently reporting healthy',
+    red: 'May need your attention',
+  }
+
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-900/5 sm:min-h-32 sm:p-6">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-slate-500">{label}</p>
+    <article className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_14px_38px_-30px_rgba(15,23,42,0.5)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_20px_44px_-30px_rgba(15,23,42,0.38)] sm:min-h-36 sm:p-6">
+      <span
+        aria-hidden="true"
+        className={`absolute inset-x-0 top-0 h-1 ${summaryToneClasses[tone]}`}
+      />
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[10px] font-bold tracking-[0.16em] text-slate-500 uppercase">
+          {label}
+        </p>
         <span
           aria-hidden="true"
-          className={`size-2.5 rounded-full ${summaryToneClasses[tone]}`}
-        />
+          className={`flex size-8 items-center justify-center rounded-xl ${
+            tone === 'blue'
+              ? 'bg-blue-50 text-blue-600'
+              : tone === 'green'
+                ? 'bg-emerald-50 text-emerald-600'
+                : 'bg-rose-50 text-rose-600'
+          }`}
+        >
+          <svg aria-hidden="true" className="size-4" fill="none" viewBox="0 0 20 20">
+            <path d="M4 15V9m6 6V5m6 10v-4" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />
+          </svg>
+        </span>
       </div>
       <p
         aria-live="polite"
-        className="mt-5 text-3xl font-bold tracking-tight text-slate-900"
+        className="mt-4 text-4xl font-bold tracking-tight text-slate-950 tabular-nums"
       >
         {value ?? '—'}
       </p>
+      <p className="mt-1 text-xs text-slate-500">{details[tone]}</p>
     </article>
   )
 }

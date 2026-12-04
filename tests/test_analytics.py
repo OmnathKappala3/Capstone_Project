@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth import get_current_user
 from app.db.database import Base, create_session_dependency
 from app.db.models import AlertRow, DeviceRow
 from app.main import app
@@ -26,10 +27,14 @@ def session_factory(tmp_path: Path) -> Iterator[sessionmaker[Session]]:
 
 
 @pytest.fixture
-def client(session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
+def client(
+    session_factory: sessionmaker[Session],
+    admin_user_dependency: object,
+) -> Iterator[TestClient]:
     app.dependency_overrides[analytics_routes.get_session] = (
         create_session_dependency(session_factory)
     )
+    app.dependency_overrides[get_current_user] = admin_user_dependency
     try:
         with TestClient(app) as test_client:
             yield test_client

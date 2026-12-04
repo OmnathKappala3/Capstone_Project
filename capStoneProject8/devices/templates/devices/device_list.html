@@ -42,7 +42,7 @@
 
     <div class="inventory-heading">
         <h2>Inventory</h2>
-        <span class="result-count">{{ devices|length }} device{{ devices|length|pluralize }}</span>
+        <span class="result-count">{{ devices.paginator.count }} device{{ devices.paginator.count|pluralize }}</span>
     </div>
     {% if devices %}
     <div class="table-wrap">
@@ -75,6 +75,22 @@
         <p>Try changing or clearing the search and filter values.</p>
         <a class="button button-secondary" href="{% url 'devices:list' %}">Clear filters</a>
     </div>
+    {% endif %}
+
+    {% if devices.has_other_pages %}
+    <nav class="pagination" aria-label="Inventory pages">
+        {% if devices.has_previous %}
+        <a href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ devices.previous_page_number }}">Previous</a>
+        {% else %}
+        <span class="disabled">Previous</span>
+        {% endif %}
+        <span class="page-indicator">Page {{ devices.number }} of {{ devices.paginator.num_pages }}</span>
+        {% if devices.has_next %}
+        <a href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ devices.next_page_number }}">Next</a>
+        {% else %}
+        <span class="disabled">Next</span>
+        {% endif %}
+    </nav>
     {% endif %}
 </section>
 {% endblock %}

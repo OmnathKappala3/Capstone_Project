@@ -6,15 +6,18 @@ import traceback
 from uuid import uuid4
 
 import structlog
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
+from app.config import CORS_ORIGINS
 from app.db.database import Base, engine
 from app.db import models as db_models
 from app.logging_config import configure_logging, safe_device_id_fields
 from app.routes.analytics import router as analytics_router
+from app.routes.auth import router as auth_router
 from app.routes.devices import router
 from app.services.device_service import (
     DeviceAlreadyExistsError,
@@ -37,8 +40,22 @@ app = FastAPI(
     description="Persistent network device monitoring API",
     lifespan=lifespan,
 )
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=list(CORS_ORIGINS),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH"],
+    allow_headers=["Accept", "Authorization", "Content-Type", "X-Request-ID"],
+)
 app.include_router(router)
 app.include_router(analytics_router)
+app.include_router(auth_router)
+
+
+def _apply_security_headers(response: Response) -> None:
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
 
 
 @app.middleware("http")
@@ -59,6 +76,7 @@ async def request_context_middleware(
         response = await call_next(request)
         status_code = response.status_code
         response.headers["X-Request-ID"] = request_id
+        _apply_security_headers(response)
         return response
     except Exception as exc:
         stack_trace = [
@@ -95,7 +113,12 @@ async def unexpected_exception_handler(
     return PlainTextResponse(
         "Internal Server Error",
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        headers={"X-Request-ID": request.state.request_id},
+        headers={
+            "X-Request-ID": request.state.request_id,
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+        },
     )
 
 
