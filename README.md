@@ -15,6 +15,18 @@ python -m uvicorn app.main:app --reload
 
 Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for Swagger UI.
 
+## React dashboard
+
+With the FastAPI server running, open a second terminal:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the Vite URL printed in the terminal (normally [http://127.0.0.1:5173](http://127.0.0.1:5173)). Vite proxies `/devices` requests to `http://127.0.0.1:8000`; the dashboard reads the API response and calculates its summary counts from the returned devices.
+
 ## API walkthrough
 
 1. Register `RTR-101` with `POST /devices` using the example shown in Swagger.
@@ -22,6 +34,10 @@ Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for Swagger UI.
 3. `GET /alerts` returns exactly one alert for the first online-to-offline transition. Initial offline registration and repeated offline updates do not create alerts.
 
 The API exposes six operations: create/list devices, get a device, update status, list alerts, and health. `GET /health` returns `{"status": "ok"}`. FastAPI generates `/openapi.json` from the route declarations, request/response models, and documented responses; Swagger UI at `/docs` renders that schema.
+
+`GET /devices` also supports optional `status`, `device_type`, `search`, `limit`, and `offset` query parameters. Search is a case-insensitive substring match against device names. Results are ordered by `device_id`; `limit` must be between 1 and 100 and `offset` must be non-negative. With neither pagination parameter, all matching devices are returned. Supplying an offset without a limit uses the default page size of 20.
+
+Run `python scripts/seed_devices.py` to add the 15 repeatable Hands-on 5 demo devices. The API requires a `device_id`, so each seed ID is a stable `DEMO-` prefix plus the normalized device name. The script skips records when a seeded name, IP address, or generated ID already exists; it never overwrites or deletes existing records. Running it again reports zero inserted devices.
 
 ## Architecture
 

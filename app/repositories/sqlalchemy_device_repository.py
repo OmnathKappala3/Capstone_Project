@@ -4,7 +4,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import AlertRow, DeviceRow
-from app.models import AlertResponse, DeviceCreate, DeviceResponse, DeviceStatus
+from app.models import (
+    AlertResponse,
+    DeviceCreate,
+    DeviceResponse,
+    DeviceStatus,
+    DeviceType,
+)
 
 
 class SQLAlchemyDeviceRepository:
@@ -17,8 +23,34 @@ class SQLAlchemyDeviceRepository:
         self._session.flush()
         return self._to_device_response(row)
 
-    def list_devices(self) -> list[DeviceResponse]:
-        rows = self._session.scalars(select(DeviceRow)).all()
+    def list_devices(
+        self,
+        *,
+        status: DeviceStatus | None = None,
+        device_type: DeviceType | None = None,
+        search: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[DeviceResponse]:
+        statement = select(DeviceRow)
+        if status is not None:
+            statement = statement.where(DeviceRow.status == status)
+        if device_type is not None:
+            statement = statement.where(DeviceRow.device_type == device_type)
+        if search:
+            escaped_search = (
+                search.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            statement = statement.where(
+                DeviceRow.name.ilike(f"%{escaped_search}%", escape="\\")
+            )
+        statement = statement.order_by(DeviceRow.device_id.asc()).offset(offset)
+        if limit is not None:
+            statement = statement.limit(limit)
+
+        rows = self._session.scalars(statement).all()
         return [self._to_device_response(row) for row in rows]
 
     def get_device(self, device_id: str) -> DeviceResponse | None:

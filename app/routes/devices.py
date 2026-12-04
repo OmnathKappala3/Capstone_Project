@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status as http_status
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 import structlog
@@ -10,6 +12,8 @@ from app.models import (
     DeviceCreate,
     DeviceResponse,
     DeviceSummary,
+    DeviceStatus,
+    DeviceType,
     ProbeResponse,
     StatusUpdate,
 )
@@ -19,6 +23,8 @@ from app.services.probe import simulate_device_probe
 
 router = APIRouter()
 logger = structlog.get_logger(__name__)
+DEFAULT_PAGE_SIZE = 20
+MAX_PAGE_SIZE = 100
 
 
 def get_device_service(
@@ -30,7 +36,7 @@ def get_device_service(
 @router.post(
     "/devices",
     response_model=DeviceResponse,
-    status_code=status.HTTP_201_CREATED,
+    status_code=http_status.HTTP_201_CREATED,
     responses={409: {"description": "A device with this ID already exists"}},
 )
 def register_device(
@@ -46,9 +52,25 @@ def register_device(
 
 @router.get("/devices", response_model=list[DeviceResponse])
 def list_devices(
+    status: DeviceStatus | None = None,
+    device_type: DeviceType | None = None,
+    search: Annotated[str | None, Query(max_length=100)] = None,
+    limit: Annotated[
+        int | None, Query(ge=1, le=MAX_PAGE_SIZE)
+    ] = None,
+    offset: Annotated[int | None, Query(ge=0)] = None,
     service: DeviceService = Depends(get_device_service),
 ) -> list[DeviceResponse]:
-    return service.list()
+    effective_limit = limit
+    if effective_limit is None and offset is not None:
+        effective_limit = DEFAULT_PAGE_SIZE
+    return service.list(
+        status=status,
+        device_type=device_type,
+        search=search,
+        limit=effective_limit,
+        offset=offset or 0,
+    )
 
 
 @router.get("/devices/summary", response_model=DeviceSummary)
